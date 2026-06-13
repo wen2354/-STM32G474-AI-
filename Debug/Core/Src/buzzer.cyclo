@@ -1,0 +1,9 @@
+../Core/Src/buzzer.c:3:6:Buzzer_Init	1
+../Core/Src/buzzer.c:8:6:Buzzer_On	1
+../Core/Src/buzzer.c:13:6:Buzzer_Off	1
+../Core/Src/buzzer.c:18:6:Buzzer_Beep	1
+../Core/Src/buzzer.c:25:6:Buzzer_AlarmPattern	2
+../Core/Src/buzzer.c:34:6:Buzzer_StartTone	1
+../Core/Src/buzzer.c:39:6:Buzzer_StopTone	1
+../Core/Src/buzzer.c:44:6:Buzzer_AbnormalTone	1
+../Core/Src/buzzer.c:49:6:Buzzer_StartupTone	1

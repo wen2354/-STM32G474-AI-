@@ -1,0 +1,2 @@
+../Core/Inc/motor.c:12:6:Motor_Init	8	static
+../Core/Inc/motor.c:24:6:Motor_SetSpeed	16	static

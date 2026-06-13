@@ -1,0 +1,9 @@
+../Core/Src/buzzer.c:3:6:Buzzer_Init	8	static
+../Core/Src/buzzer.c:8:6:Buzzer_On	8	static
+../Core/Src/buzzer.c:13:6:Buzzer_Off	8	static
+../Core/Src/buzzer.c:18:6:Buzzer_Beep	16	static
+../Core/Src/buzzer.c:25:6:Buzzer_AlarmPattern	16	static
+../Core/Src/buzzer.c:34:6:Buzzer_StartTone	8	static
+../Core/Src/buzzer.c:39:6:Buzzer_StopTone	8	static
+../Core/Src/buzzer.c:44:6:Buzzer_AbnormalTone	8	static
+../Core/Src/buzzer.c:49:6:Buzzer_StartupTone	8	static

@@ -1,0 +1,17 @@
+../Core/Src/main.c:90:19:LSM6DSV16X_WriteReg	1
+../Core/Src/main.c:100:19:LSM6DSV16X_ReadReg	1
+../Core/Src/main.c:110:6:LSM6DSV16X_Init	1
+../Core/Src/main.c:124:6:LSM6DSV16X_ReadRaw	1
+../Core/Src/main.c:141:6:LSM6DSV16X_CheckWhoAmI	1
+../Core/Src/main.c:149:7:Acc_LSB_to_g	1
+../Core/Src/main.c:154:7:Gyro_LSB_to_dps	1
+../Core/Src/main.c:164:5:main	24
+../Core/Src/main.c:453:6:SystemClock_Config	3
+../Core/Src/main.c:496:6:HAL_TIM_PeriodElapsedCallback	2
+../Core/Src/main.c:505:13:App_UpdateOled	5
+../Core/Src/main.c:550:13:App_SetAlarmLed	1
+../Core/Src/main.c:570:16:App_BlinkOn	2
+../Core/Src/main.c:579:13:App_LedSelfTest	1
+../Core/Src/main.c:644:13:App_UpdateAlarmLed	11
+../Core/Src/main.c:711:13:App_HandleAbnormalAlarm	8
+../Core/Src/main.c:763:6:Error_Handler	1

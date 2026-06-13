@@ -1,0 +1,5 @@
+../Core/Src/encoder.c:22:6:Encoder_Init	8	static
+../Core/Src/encoder.c:37:6:Encoder_PrepareResume	4	static
+../Core/Src/encoder.c:44:6:Encoder_Update	16	static
+../Core/Src/encoder.c:59:7:Encoder_GetRPM	4	static
+../Core/Src/encoder.c:64:9:Encoder_GetCount	4	static
