@@ -48,6 +48,7 @@
 #define ABNORMAL_BEEP_PERIOD_MS   300U
 #define ABNORMAL_BEEP_MS          80U
 #define KNOCK_ALARM_HOLD_MS       1000U
+#define FRIC_ALARM_HOLD_MS        800U
 #define LED_SLOW_BLINK_HALF_MS    500U
 #define LED_FAST_BLINK_HALF_MS    120U
 #define LED_ACTIVE_LOW            0U
@@ -644,6 +645,7 @@ static void App_RunLedPinDiag(void)
 static void App_UpdateAlarmLed(void)
 {
     static uint32_t knock_led_until = 0;
+    static uint32_t fric_led_until = 0;
     static int last_class_id = DC_APP_CLASS_UNKNOWN;
     const DC_MonitorResult_t *ai = DataCollect_GetMonitorResult();
     uint32_t now = HAL_GetTick();
@@ -654,6 +656,7 @@ static void App_UpdateAlarmLed(void)
     if (!motor_running)
     {
         knock_led_until = 0;
+        fric_led_until = 0;
         last_class_id = DC_APP_CLASS_UNKNOWN;
         App_SetAlarmLed(0, 0, 0);
         return;
@@ -662,6 +665,7 @@ static void App_UpdateAlarmLed(void)
     if (!DataCollect_IMUOnline() || !ai->ready)
     {
         yellow_on = App_BlinkOn(now, LED_SLOW_BLINK_HALF_MS);
+        fric_led_until = 0;
         last_class_id = DC_APP_CLASS_UNKNOWN;
         App_SetAlarmLed(0, yellow_on, 0);
         return;
@@ -672,11 +676,13 @@ static void App_UpdateAlarmLed(void)
     case DC_APP_CLASS_NORMAL:
         green_on = 1;
         knock_led_until = 0;
+        fric_led_until = 0;
         break;
 
     case DC_APP_CLASS_UNDERVOLTAGE:
         yellow_on = App_BlinkOn(now, LED_SLOW_BLINK_HALF_MS);
         knock_led_until = 0;
+        fric_led_until = 0;
         break;
 
     case DC_APP_CLASS_KNOCK:
@@ -686,21 +692,28 @@ static void App_UpdateAlarmLed(void)
         }
         red_on = ((int32_t)(now - knock_led_until) < 0) ?
                  App_BlinkOn(now, LED_FAST_BLINK_HALF_MS) : 0;
+        fric_led_until = 0;
         break;
 
     case DC_APP_CLASS_INSTALL_LOOSE:
         red_on = App_BlinkOn(now, LED_SLOW_BLINK_HALF_MS);
         knock_led_until = 0;
+        fric_led_until = 0;
         break;
 
     case DC_APP_CLASS_FRICTION:
-        red_on = 1;
+        if (ai->friction_active)
+        {
+            fric_led_until = now + FRIC_ALARM_HOLD_MS;
+        }
+        red_on = ((int32_t)(now - fric_led_until) < 0) ? 1U : 0U;
         knock_led_until = 0;
         break;
 
     default:
         yellow_on = App_BlinkOn(now, LED_SLOW_BLINK_HALF_MS);
         knock_led_until = 0;
+        fric_led_until = 0;
         break;
     }
 
@@ -712,6 +725,7 @@ static void App_HandleAbnormalAlarm(void)
 {
     static uint32_t last_beep_tick = 0;
     static uint32_t knock_alarm_until = 0;
+    static uint32_t fric_alarm_until = 0;
     static int last_class_id = DC_APP_CLASS_UNKNOWN;
     const DC_MonitorResult_t *ai = DataCollect_GetMonitorResult();
     uint32_t now = HAL_GetTick();
@@ -721,6 +735,7 @@ static void App_HandleAbnormalAlarm(void)
     {
         last_class_id = DC_APP_CLASS_UNKNOWN;
         knock_alarm_until = 0;
+        fric_alarm_until = 0;
         return;
     }
 
@@ -728,6 +743,7 @@ static void App_HandleAbnormalAlarm(void)
     {
         last_class_id = ai->app_class_id;
         knock_alarm_until = 0;
+        fric_alarm_until = 0;
         return;
     }
 
@@ -738,11 +754,22 @@ static void App_HandleAbnormalAlarm(void)
             knock_alarm_until = now + KNOCK_ALARM_HOLD_MS;
         }
         alarm_active = ((int32_t)(now - knock_alarm_until) < 0);
+        fric_alarm_until = 0;
+    }
+    else if (ai->app_class_id == DC_APP_CLASS_FRICTION)
+    {
+        if (ai->friction_active)
+        {
+            fric_alarm_until = now + FRIC_ALARM_HOLD_MS;
+        }
+        alarm_active = ((int32_t)(now - fric_alarm_until) < 0);
+        knock_alarm_until = 0;
     }
     else
     {
         alarm_active = 1;
         knock_alarm_until = 0;
+        fric_alarm_until = 0;
     }
 
     last_class_id = ai->app_class_id;

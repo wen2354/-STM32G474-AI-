@@ -28,6 +28,9 @@ typedef struct {
     uint16_t recover_count;
     uint32_t window_index;
     uint32_t update_tick;
+    uint8_t friction_active;
+    float recent_gyro_mean;
+    float recent_acc_std;
 } DC_MonitorResult_t;
 
 typedef enum {

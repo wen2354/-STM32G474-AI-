@@ -19,10 +19,12 @@
 #define DC_NEAI_CLASS_KNOCK         2
 #define DC_NEAI_CLASS_INSTALL_LOOSE 3
 #define DC_NEAI_CLASS_FRICTION      4
-#define DC_MONITOR_KEEP_SAMPLES     (DC_SAMPLES / 4U)
+#define DC_MONITOR_KEEP_SAMPLES     (DC_SAMPLES / 2U)
 #define DC_MONITOR_STEP_SAMPLES     (DC_SAMPLES - DC_MONITOR_KEEP_SAMPLES)
-#define DC_FRIC_RELEASE_GYRO_MAX    2.45f
-#define DC_FRIC_RELEASE_ACC_STD_MAX 0.022f
+#define DC_FRIC_RECENT_SAMPLES      64U
+#define DC_FRIC_ACTIVITY_UPDATE_MS  80U
+#define DC_FRIC_GYRO_MEAN_ON        2.70f
+#define DC_FRIC_ACC_STD_ON          0.024f
 
 static float dc_buffer[DC_BUFFER_SIZE];
 static volatile uint16_t dc_index = 0;
@@ -40,7 +42,8 @@ static float dc_neai_input[DC_SAMPLES * DC_IMU_AXES];
 static float dc_neai_probabilities[NEAI_NUMBER_OF_CLASSES];
 static uint16_t dc_monitor_index = 0;
 static uint32_t dc_monitor_last_sample = 0;
-static DC_MonitorResult_t dc_monitor_result = {DC_APP_CLASS_UNKNOWN, 0, 0, 0.0f, 0, 0, 0, 0, 0, 0};
+static uint32_t dc_fric_activity_last_update = 0;
+static DC_MonitorResult_t dc_monitor_result;
 static uint8_t dc_monitor_valid_flags[DC_SAMPLES];
 
 static int dc_NEAIToAppClassId(int neai_id)
@@ -201,22 +204,34 @@ static void dc_MonitorSlideWindow(void)
     dc_MonitorRecountQuality();
 }
 
-static uint8_t dc_MonitorFrictionReleased(void)
+static void dc_UpdateRecentFrictionActivity(uint8_t force)
 {
     float gyro_sum = 0.0f;
     float acc_sum = 0.0f;
     float acc_sq_sum = 0.0f;
-    uint16_t count = 0;
-    uint16_t start = DC_MONITOR_KEEP_SAMPLES;
+    uint32_t now = HAL_GetTick();
+    uint16_t end = dc_monitor_index;
+    uint16_t start = (end > DC_FRIC_RECENT_SAMPLES) ?
+                     (uint16_t)(end - DC_FRIC_RECENT_SAMPLES) : 0U;
+    uint16_t count = (uint16_t)(end - start);
 
-    if (dc_monitor_index < DC_SAMPLES)
+    if (!force && (now - dc_fric_activity_last_update) < DC_FRIC_ACTIVITY_UPDATE_MS)
     {
-        return 0;
+        return;
+    }
+    dc_fric_activity_last_update = now;
+
+    if (count == 0U)
+    {
+        dc_monitor_result.friction_active = 0;
+        dc_monitor_result.recent_gyro_mean = 0.0f;
+        dc_monitor_result.recent_acc_std = 0.0f;
+        return;
     }
 
-    for (uint16_t i = start; i < DC_SAMPLES; i++)
+    for (uint16_t i = start; i < end; i++)
     {
-        float *sample = &dc_buffer[i * DC_AXES];
+        const float *sample = &dc_buffer[i * DC_AXES];
         float gx = sample[3];
         float gy = sample[4];
         float gz = sample[5];
@@ -229,12 +244,6 @@ static uint8_t dc_MonitorFrictionReleased(void)
         gyro_sum += gyro_norm;
         acc_sum += acc_norm;
         acc_sq_sum += acc_norm * acc_norm;
-        count++;
-    }
-
-    if (count == 0)
-    {
-        return 0;
     }
 
     float gyro_mean = gyro_sum / (float)count;
@@ -242,8 +251,10 @@ static uint8_t dc_MonitorFrictionReleased(void)
     float acc_var = (acc_sq_sum / (float)count) - (acc_mean * acc_mean);
     float acc_std = (acc_var > 0.0f) ? sqrtf(acc_var) : 0.0f;
 
-    return (gyro_mean < DC_FRIC_RELEASE_GYRO_MAX &&
-            acc_std < DC_FRIC_RELEASE_ACC_STD_MAX);
+    dc_monitor_result.recent_gyro_mean = gyro_mean;
+    dc_monitor_result.recent_acc_std = acc_std;
+    dc_monitor_result.friction_active =
+        (gyro_mean >= DC_FRIC_GYRO_MEAN_ON || acc_std >= DC_FRIC_ACC_STD_ON) ? 1U : 0U;
 }
 
 static void dc_RunNanoEdgeClassification(void)
@@ -496,6 +507,7 @@ void DataCollect_Start(void)
     dc_recover_count = 0;
     dc_bad_count = 0;
     dc_valid_count = 0;
+    dc_fric_activity_last_update = 0;
     for (int i = 0; i < 6; i++) dc_last_good[i] = 0;
     for (uint16_t i = 0; i < DC_SAMPLES; i++) dc_monitor_valid_flags[i] = 0;
     dc_state = DC_COLLECTING;
@@ -584,6 +596,9 @@ void DataCollect_MonitorReset(void)
     dc_monitor_result.recover_count = 0;
     dc_monitor_result.window_index = 0;
     dc_monitor_result.update_tick = HAL_GetTick();
+    dc_monitor_result.friction_active = 0;
+    dc_monitor_result.recent_gyro_mean = 0.0f;
+    dc_monitor_result.recent_acc_std = 0.0f;
 }
 
 void DataCollect_MonitorProcess(void)
@@ -612,6 +627,7 @@ void DataCollect_MonitorProcess(void)
     }
 
     dc_monitor_index++;
+    dc_UpdateRecentFrictionActivity(0);
     if (dc_monitor_index < DC_SAMPLES)
     {
         return;
@@ -629,11 +645,6 @@ void DataCollect_MonitorProcess(void)
 
     if (dc_ClassifyBuffer(&app_class_id, &probability) == NEAI_OK)
     {
-        if (app_class_id == DC_APP_CLASS_FRICTION && dc_MonitorFrictionReleased())
-        {
-            app_class_id = DC_APP_CLASS_NORMAL;
-            probability = 0.0f;
-        }
         dc_monitor_result.app_class_id = app_class_id;
         dc_monitor_result.probability = probability;
     }
@@ -643,7 +654,7 @@ void DataCollect_MonitorProcess(void)
         dc_monitor_result.probability = 0.0f;
     }
 
-    printf("[AI] Win=%lu Class=%s Prob=%.1f Quality=%s Valid=%u/%u Bad=%u Err=%u Rec=%u\r\n",
+    printf("[AI] Win=%lu Class=%s Prob=%.1f Quality=%s Valid=%u/%u Bad=%u Err=%u Rec=%u FricNow=%u G=%.2f Astd=%.3f\r\n",
            (unsigned long)dc_monitor_result.window_index,
            DataCollect_GetAppClassNameShort(dc_monitor_result.app_class_id),
            dc_monitor_result.probability,
@@ -652,9 +663,13 @@ void DataCollect_MonitorProcess(void)
            DC_SAMPLES,
            dc_monitor_result.bad_count,
            dc_monitor_result.error_count,
-           dc_monitor_result.recover_count);
+           dc_monitor_result.recover_count,
+           dc_monitor_result.friction_active,
+           dc_monitor_result.recent_gyro_mean,
+           dc_monitor_result.recent_acc_std);
 
     dc_MonitorSlideWindow();
+    dc_UpdateRecentFrictionActivity(1);
 }
 
 const DC_MonitorResult_t *DataCollect_GetMonitorResult(void)
